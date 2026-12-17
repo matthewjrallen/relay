@@ -25,6 +25,6 @@ scripts/build-app.sh
 open dist/Relay.app
 ```
 
-The local build uses ad hoc signing. Public distribution uses Developer ID signing, notarisation and Sparkle EdDSA. See [release setup](docs/RELEASING.md), the [manual test plan](Tests/Manual-Validation.md) and the [roadmap](ROADMAP.md).
+The local build uses ad hoc signing. The release workflow supports ad hoc and notarised Developer ID distribution. Ad hoc downloads are unnotarised and macOS Gatekeeper may block them. Both release modes use Sparkle EdDSA. See [release setup](docs/RELEASING.md), the [manual test plan](Tests/Manual-Validation.md) and the [roadmap](ROADMAP.md).
 
 Relay is developed by Matthew Allen and distributed under the [MIT licence](LICENSE). Software updates use [Sparkle](https://sparkle-project.org/).

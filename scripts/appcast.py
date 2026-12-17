@@ -22,6 +22,8 @@ VERSION = re.compile(r"v([1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 SIGNATURE = re.compile(rb"<!-- sparkle-signatures:\s+edSignature: ([A-Za-z0-9+/=]+)\s+length: ([0-9]+)\s+-->\s*$")
 INFO = plistlib.loads(Path("Config/Info.plist").read_bytes())
 ENTRY = "sparkle-item.xml"
+AD_HOC_NOTICE = ("This Universal build is ad hoc signed and unnotarised. "
+                 "macOS Gatekeeper may block the downloaded app. Sparkle updates use signed feeds and archives.")
 
 
 def sp(name):
@@ -76,13 +78,25 @@ def verify_feed(feed):
         verify_signature(body, footer[1].decode(), footer[2].decode())
 
 
-def notes(tag):
+def notes(tag, distribution):
     version(tag)
     changelog = Path("CHANGELOG.md").read_text()
     pattern = rf"^## {re.escape(tag[1:])}(?: [^\n]+)?\n(.*?)(?=^## |\Z)"
     match = re.search(pattern, changelog, re.M | re.S)
     require(match is not None and match[1].strip(), f"No changelog entry for {tag}")
-    return match[1].strip() + "\n"
+    body = match[1].strip() + "\n"
+    if distribution == "ad-hoc":
+        body += "\n" + AD_HOC_NOTICE + "\n"
+    return body
+
+
+def archive_metadata(archive):
+    with zipfile.ZipFile(archive) as update:
+        metadata = update.getinfo("Relay.app/Contents/Info.plist")
+        require(metadata.file_size < 65_536, "Unexpected bundle metadata size")
+        bundled = plistlib.loads(update.read(metadata))
+    require(bundled.get("RelayDistribution") in {"ad-hoc", "developer-id"}, "Invalid distribution signing mode")
+    return bundled
 
 
 @dataclass
@@ -91,6 +105,7 @@ class Item:
     build: int
     prerelease: bool
     xml: ET.Element
+    distribution: str = "developer-id"
 
     @property
     def dmg(self):
@@ -120,15 +135,16 @@ def verify_assets(directory, tag, prerelease, *, check_flags=True):
     require(enclosure is not None and enclosure.get("url") == f"{DOWNLOAD}{tag}/{zip_name}", "Unexpected enclosure URL")
     archive = directory / zip_name
     verify_signature(archive, enclosure.get(sp("edSignature")), enclosure.get("length"))
-    with zipfile.ZipFile(archive) as update:
-        metadata = update.getinfo("Relay.app/Contents/Info.plist")
-        require(metadata.file_size < 65_536, "Unexpected bundle metadata size")
-        bundled = plistlib.loads(update.read(metadata))
+    bundled = archive_metadata(archive)
     require(bundled["CFBundleShortVersionString"] == marketing and bundled["CFBundleVersion"] == build,
             "Archive versions differ from the appcast")
     for key in ("CFBundleIdentifier", "SUFeedURL", "SUPublicEDKey", "LSMinimumSystemVersion",
                 "SURequireSignedFeed", "SUVerifyUpdateBeforeExtraction"):
         require(bundled[key] == INFO[key], f"Unexpected archive setting {key}")
+    distribution = bundled["RelayDistribution"]
+    if distribution == "ad-hoc":
+        require(AD_HOC_NOTICE in item.findtext("description", default=""),
+                "The signed release notes must disclose ad hoc distribution")
 
     checksums = (directory / "SHA256SUMS.txt").read_text().splitlines()
     require(len(checksums) == 2, "Expected two checksums")
@@ -146,7 +162,7 @@ def verify_assets(directory, tag, prerelease, *, check_flags=True):
 
     if not prerelease and initial_channel:
         item.remove(item.find(sp("channel")))
-    return Item(tag, int(build), prerelease, item)
+    return Item(tag, int(build), prerelease, item, distribution)
 
 
 def ordered(items):
@@ -189,11 +205,15 @@ def render_website(directory, items):
     beta = next((item for item in items if item.prerelease and (stable is None or item.build > stable.build)), None)
     links = []
     if stable:
-        links.append(f'<a class="download" href="{stable.dmg}">Download Relay {stable.tag[1:]}</a>')
+        signing = " (ad hoc)" if stable.distribution == "ad-hoc" else ""
+        links.append(f'<a class="download" href="{stable.dmg}">Download Relay {stable.tag[1:]}{signing}</a>')
     else:
         links.append("<p>The first release is in preparation.</p>")
     if beta:
-        links.append(f'<p><a href="{beta.dmg}">Download pre-release {beta.tag[1:]}</a></p>')
+        signing = " (ad hoc)" if beta.distribution == "ad-hoc" else ""
+        links.append(f'<p><a href="{beta.dmg}">Download pre-release {beta.tag[1:]}{signing}</a></p>')
+    if any(item and item.distribution == "ad-hoc" for item in (stable, beta)):
+        links.append("<p>Downloads marked ad hoc are unnotarised. macOS Gatekeeper may block them.</p>")
     page = directory / "index.html"
     page.write_text(page.read_text().replace("<!-- RELEASES -->", "\n      ".join(links)).replace(
         "<!-- FEED -->", '<a href="appcast.xml">Sparkle appcast</a>' if items else ""))
@@ -221,8 +241,10 @@ def create_entry(directory, tag, channel):
     with tempfile.TemporaryDirectory() as temp:
         stage = Path(temp)
         stem = f"Relay-{expected_version}"
-        shutil.copyfile(directory / f"{stem}.zip", stage / f"{stem}.zip")
-        (stage / f"{stem}.md").write_text(notes(tag))
+        archive = directory / f"{stem}.zip"
+        distribution = archive_metadata(archive)["RelayDistribution"]
+        shutil.copyfile(archive, stage / archive.name)
+        (stage / f"{stem}.md").write_text(notes(tag, distribution))
         flags = ["--channel", "prerelease"] if channel == "prerelease" else []
         subprocess.run([
             "scripts/sparkle.sh", "generate_appcast", "--maximum-deltas", "0", "--embed-release-notes",
@@ -247,12 +269,13 @@ def publish(args):
             "Use a version newer than all published releases.")
     with tempfile.TemporaryDirectory() as temp:
         items = collect(history, Path(temp))
-        items.append(verify_assets(args.assets, tag, args.channel == "prerelease", check_flags=False))
+        candidate = verify_assets(args.assets, tag, args.channel == "prerelease", check_flags=False)
+        items.append(candidate)
         ordered_items = ordered(items)
         render_website(args.site, ordered_items)
         write_feed(args.site, ordered_items)
         notes_file = Path(temp) / "notes.md"
-        notes_file.write_text(notes(tag))
+        notes_file.write_text(notes(tag, candidate.distribution))
         flags = ["--prerelease"] if args.channel == "prerelease" else []
         gh("release", "create", tag, "--repo", REPO, "--verify-tag", "--draft",
            "--title", f"Relay {tag[1:]}", "--notes-file", str(notes_file), *flags,

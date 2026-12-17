@@ -22,6 +22,9 @@ app="$stage/Relay.app"
 contents="$app/Contents"
 mkdir -p "$contents"/{MacOS,Resources,Frameworks}
 cp Config/Info.plist "$contents/Info.plist"
+distribution=ad-hoc
+if [[ "$identity" != - ]]; then distribution=developer-id; fi
+plutil -insert RelayDistribution -string "$distribution" "$contents/Info.plist"
 
 # The optional staging feed is isolated by bundle identifier and cannot be packaged for production.
 if [[ -n "${RELAY_TEST_FEED:-}" ]]; then
@@ -55,7 +58,7 @@ if xcrun --find actool >/dev/null 2>&1; then
     xcrun actool --compile "$contents/Resources" --platform macosx --minimum-deployment-target 26.0 \
         --app-icon Relay --target-device mac --output-partial-info-plist "$stage/icon.plist" Resources/Relay.icon >&2
     plutil -replace CFBundleIconName -string Relay "$contents/Info.plist"
-elif [[ "$identity" != - ]]; then
+elif [[ "$identity" != - || ${RELAY_REQUIRE_MODERN_ICON:-0} == 1 ]]; then
     echo "Xcode 26 or newer is required to compile the public app’s layered icon." >&2
     exit 1
 fi

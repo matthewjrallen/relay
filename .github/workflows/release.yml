@@ -17,6 +17,11 @@ on:
         type: choice
         options: [stable, prerelease]
         default: stable
+      distribution:
+        description: macOS signing for a new publication
+        type: choice
+        options: [developer-id, ad-hoc]
+        default: developer-id
 
 permissions:
   contents: read
@@ -37,6 +42,7 @@ jobs:
       MODE: ${{ inputs.mode }}
       TAG: ${{ inputs.tag }}
       CHANNEL: ${{ inputs.channel }}
+      DISTRIBUTION: ${{ inputs.distribution }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,7 +56,7 @@ jobs:
       - name: Verify that the appcast route preserves HTTPS
         run: python3 scripts/appcast.py preflight
       - name: Configure Developer ID and notarisation
-        if: inputs.mode == 'publish'
+        if: inputs.mode == 'publish' && inputs.distribution == 'developer-id'
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE_P12 }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -67,7 +73,7 @@ jobs:
           scripts/verify-tool.sh
           case "$MODE" in
             publish)
-              scripts/release.sh "$TAG" "$CHANNEL"
+              scripts/release.sh "$TAG" "$CHANNEL" "$DISTRIBUTION"
               python3 scripts/appcast.py publish "$TAG" "$CHANNEL" "dist/${TAG#v}" dist/pages
               ;;
             deploy) python3 scripts/appcast.py site dist/pages ;;

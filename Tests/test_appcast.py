@@ -40,6 +40,18 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn(f'href="{stable.dmg}"', page)
             self.assertIn(f'href="{beta.dmg}"', page)
 
+    def test_ad_hoc_signing_disclosure(self):
+        stable = item("v1.0.0", 1)
+        stable.distribution = "ad-hoc"
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "site"
+            appcast.render_website(output, [stable])
+            page = (output / "index.html").read_text()
+            self.assertIn("Download Relay 1.0.0 (ad hoc)", page)
+            self.assertIn("Gatekeeper may block", page)
+        self.assertIn(appcast.AD_HOC_NOTICE, appcast.notes("v1.0.0", "ad-hoc"))
+        self.assertNotIn(appcast.AD_HOC_NOTICE, appcast.notes("v1.0.0", "developer-id"))
+
     def test_initial_metadata(self):
         info = appcast.INFO
         self.assertEqual(info["SUFeedURL"], appcast.SITE + "appcast.xml")
