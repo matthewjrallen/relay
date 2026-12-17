@@ -1,0 +1,13 @@
+.DS_Store
+.build/
+.deps/
+.swiftpm/
+dist/
+__pycache__/
+*.xcuserstate
+xcuserdata/
+*.p12
+*.p8
+*.keychain*
+*.private-key
+*.local.env
