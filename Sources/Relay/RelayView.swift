@@ -102,7 +102,7 @@ struct RelayView: View {
     private var create: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Text or URL").font(.subheadline.weight(.medium))
-            TextEditor(text: Binding(get: { model.draft }, set: model.setDraft))
+            TextEditor(text: Binding(get: { model.draft }, set: { model.setDraft($0) }))
                 .font(.body)
                 .scrollContentBackground(.hidden)
                 .padding(4)

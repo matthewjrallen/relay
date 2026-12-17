@@ -16,6 +16,8 @@ Use disposable text such as `https://example.com/relay?mode=test`. Keep real cli
 
 ## Staged update test
 
+Run `scripts/test-sparkle.sh` after a Universal build to check Sparkle’s real update selection over a signed loopback feed. The test uses a disposable signing key and verifies Stable, Pre-release and the no-downgrade case.
+
 Use an isolated HTTPS host and an isolated app identity on a clean test Mac. Build two ad hoc Universal apps with the same staging feed using `RELAY_TEST_FEED=https://test-host/path/appcast.xml RELAY_TEST_BUILD=1001 scripts/build-app.sh` and build 1002 in a separate `RELAY_OUTPUT_DIR`. The testing bundle ID is `io.github.matthewjrallen.relay.upgradetest`. For a Developer ID rehearsal, use a disposable release checkout and staging configuration with the same signing identity for both builds. Keep the staging configuration and assets off of production refs and Pages.
 
 ZIP the staged apps with `ditto -c -k --sequesterRsrc --keepParent`. Use `scripts/sparkle.sh generate_appcast --maximum-deltas 0` with the staged archive directory and the correct HTTPS download prefix. Use `--channel prerelease` for a pre-release item. Re-run the generator with each intended item, keeping all entries with `--maximum-versions 0`. Deploy the signed feed and archives to the staging host. Install A, offer B, and run the update lifecycle and isolation checks above using the staged site. Verify on macOS 26 with both Apple Silicon and Intel when available.

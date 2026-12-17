@@ -78,7 +78,7 @@ struct SettingsView: View {
 
     private var general: some View {
         Form {
-            Toggle("Launch at login", isOn: Binding(get: { login.enabled }, set: login.set))
+            Toggle("Launch at login", isOn: Binding(get: { login.enabled }, set: { login.set($0) }))
             if login.awaitingApproval {
                 Button("Review Login Items…") { SMAppService.openSystemSettingsLoginItems() }
             }
@@ -130,13 +130,13 @@ struct SettingsView: View {
     private var updateSettings: some View {
         Form {
             LabeledContent("Installed version", value: "\(version) (\(build))")
-            Picker("Update channel", selection: Binding(get: { preferences.channel }, set: updates.setChannel)) {
+            Picker("Update channel", selection: Binding(get: { preferences.channel }, set: { updates.setChannel($0) })) {
                 ForEach(UpdateChannel.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             Toggle("Automatically check for updates",
-                   isOn: Binding(get: { updates.automaticChecks }, set: updates.setAutomaticChecks))
+                   isOn: Binding(get: { updates.automaticChecks }, set: { updates.setAutomaticChecks($0) }))
             Toggle("Automatically download and install updates",
-                   isOn: Binding(get: { updates.automaticDownloads }, set: updates.setAutomaticDownloads))
+                   isOn: Binding(get: { updates.automaticDownloads }, set: { updates.setAutomaticDownloads($0) }))
                 .disabled(!updates.automaticChecks)
             HStack {
                 Button("Check for Updates…", action: updates.check).disabled(!updates.canCheck)

@@ -22,3 +22,5 @@ jobs:
         run: |
           test -s dist/Relay.app/Contents/Resources/Assets.car
           test "$(plutil -extract LSMinimumSystemVersion raw dist/Relay.app/Contents/Info.plist)" = "26.0"
+      - name: Verify native Sparkle channel selection
+        run: scripts/test-sparkle.sh
