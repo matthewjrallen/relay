@@ -5,6 +5,8 @@ Relay uses the same SwiftPM and scripts approach as Lookout, with Developer ID d
 ## One-time setup
 
 1. In the public [Relay repository](https://github.com/matthewjrallen/relay), use `main` as the default branch and select **GitHub Actions** in **Settings → Pages → Build and deployment**.
+   Before the first publication, run `python3 scripts/appcast.py preflight`. An account-level Pages custom domain can redirect the project URL. Beyond any legitimate HTTPS redirects, the production route must preserve HTTPS all the way to the appcast. For Relay, the inherited `matthewallen.me` redirect currently needs HTTPS enforcement at the account Pages site. GitHub did not yet expose a certificate for enabling it at the Relay project level.
+
 2. Set up the GitHub Actions `production` environment and limit deployments to `main`. Configure reviewers and protect version tags according to repository policy.
 3. For CI, set the following secrets in `production`.
 

@@ -53,6 +53,13 @@ def curl(url, file):
                     "--proto", "=https", "--proto-redir", "=https", "-o", str(file), url], check=True)
 
 
+def require_https_feed_route():
+    # A first deployment can still return 404. Every redirect must preserve HTTPS.
+    subprocess.run(["curl", "--silent", "--show-error", "--head", "--location", "--output", "/dev/null",
+                    "--max-redirs", "5", "--max-time", "30", "--proto", "=https", "--proto-redir", "=https",
+                    INFO["SUFeedURL"]], check=True)
+
+
 def verify_signature(path, signature, length):
     require(signature and len(base64.b64decode(signature, validate=True)) == 64, f"Invalid signature for {path.name}")
     require(path.stat().st_size == int(length), f"Incorrect size for {path.name}")
@@ -230,6 +237,7 @@ def create_entry(directory, tag, channel):
 
 
 def publish(args):
+    require_https_feed_route()
     tag = args.tag
     version(tag)
     history = releases()
@@ -255,6 +263,7 @@ def publish(args):
 
 
 def stage_site(args):
+    require_https_feed_route()
     with tempfile.TemporaryDirectory() as temp:
         items = collect(releases(), Path(temp))
         if args.promote:
@@ -304,6 +313,7 @@ def main():
     site = commands.add_parser("site")
     site.add_argument("site", type=Path)
     site.add_argument("--promote")
+    commands.add_parser("preflight")
     for action in ("verify", "preview"):
         commands.add_parser(action).add_argument("site", type=Path)
     args = parser.parse_args()
@@ -316,6 +326,8 @@ def main():
             stage_site(args)
         elif args.command == "verify":
             verify_public(args.site, deployed=True)
+        elif args.command == "preflight":
+            require_https_feed_route()
         else:
             render_website(args.site, [])
     except (ValueError, OSError, KeyError, ET.ParseError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:

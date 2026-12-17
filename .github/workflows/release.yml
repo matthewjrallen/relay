@@ -47,6 +47,8 @@ jobs:
         run: |
           commit=$(scripts/verify-release-commit.sh "$TAG")
           git checkout --detach "$commit"
+      - name: Verify that the appcast route preserves HTTPS
+        run: python3 scripts/appcast.py preflight
       - name: Configure Developer ID and notarisation
         if: inputs.mode == 'publish'
         env:
