@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+
+- Right-click or Control-click the menu bar icon for Settings and Quit. The QR panel no longer contains a separate menu that can flash closed on its first click.
+- Global shortcuts start unassigned. Relay keeps any shortcuts you previously recorded.
+
 ## 1.0.0
 
 - Generate QR codes from the clipboard or manual text, including URLs, Unicode and multiline content.

@@ -1,6 +1,6 @@
 # Releasing Relay
 
-Relay 1.0.0 Stable is build `1`, bundle `io.github.matthewjrallen.relay`, and requires macOS 26 or later. Use full Xcode 26 or newer for release builds. The Universal app uses ad hoc application signing and the DMG is unnotarised. Gatekeeper may block first launch. Sparkle 2.10.1 separately verifies both the appcast and the update ZIP, including archive verification before extraction.
+Relay's bundle ID is `io.github.matthewjrallen.relay` and it requires macOS 26 or later. Use full Xcode 26 or newer for release builds. The Universal app uses ad hoc application signing and the DMG is unnotarised. Gatekeeper may block first launch. Sparkle 2.10.1 separately verifies both the appcast and the update ZIP, including archive verification before extraction.
 
 ## One-time setup
 
@@ -25,22 +25,24 @@ If the identity is missing, unlock the original login Keychain or restore the or
 
 ## Prepare and publish
 
-1. Run `scripts/test.sh` and `scripts/release.sh v1.0.0 stable ad-hoc` from a clean checkout with full Xcode selected. The latter prepares and verifies assets under `dist/1.0.0` without publishing. Run the [manual validation plan](../Tests/Manual-Validation.md). Record the staged update and freshly downloaded DMG results independently of CI.
-2. After review, merge the finishing PR into the release branch, then merge the reviewed release PR into `main`. Publication requires separate explicit authorisation. Fetch `main`, then annotate the reviewed release PR's merge commit and push only that tag.
+1. Set the version and strictly increasing build in `Config/Info.plist` and add the changelog entry. Run `scripts/test.sh` and `scripts/release.sh vX.Y.Z stable ad-hoc` with the actual tag and full Xcode selected. The latter prepares and verifies assets under `dist/X.Y.Z` without publishing. Run the [manual validation plan](../Tests/Manual-Validation.md) and record the staged update and freshly downloaded DMG results.
+2. Merge the reviewed PR from `release/X.Y.Z` into `main`. Publication requires explicit authorisation. Fetch `main`, then annotate the reviewed release PR's merge commit and push only that tag. Substitute the release's tag and PR number below.
 
    ```sh
+   release_tag=vX.Y.Z
+   release_pr=PR_NUMBER
    git fetch origin main
-   release_commit=$(gh pr view 1 --repo matthewjrallen/relay --json mergeCommit --jq .mergeCommit.oid)
+   release_commit=$(gh pr view "$release_pr" --repo matthewjrallen/relay --json mergeCommit --jq .mergeCommit.oid)
    git merge-base --is-ancestor "$release_commit" origin/main &&
-     git tag -a v1.0.0 "$release_commit" -m 'Relay 1.0.0' &&
-     git push origin refs/tags/v1.0.0
+     git tag -a "$release_tag" "$release_commit" -m "Relay ${release_tag#v}" &&
+     git push origin "refs/tags/$release_tag"
    ```
 
-3. Dispatch **Release Relay** on `main` with mode `publish`, tag `v1.0.0`, channel `stable` and distribution `ad-hoc`.
+3. Dispatch **Release Relay** on `main` with mode `publish`, the release tag, channel `stable` and distribution `ad-hoc`.
 
    ```sh
    gh workflow run release.yml --repo matthewjrallen/relay --ref main \
-     -f mode=publish -f tag=v1.0.0 -f channel=stable -f distribution=ad-hoc
+     -f mode=publish -f tag="$release_tag" -f channel=stable -f distribution=ad-hoc
    ```
 
    Wait for the prepare, deploy and verify jobs. The workflow checks the tag and key, tests and packages the app, signs and verifies the ZIP and appcast, publishes GitHub Releases assets and deploys Pages. Check the GitHub release, signed appcast and download site for the ad hoc, unnotarised and Gatekeeper disclosures.

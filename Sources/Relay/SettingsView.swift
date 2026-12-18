@@ -61,7 +61,7 @@ struct SettingsView: View {
     let updates: Updates
     let login: LoginItem
 
-    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.0" }
+    private var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—" }
     private var build: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1" }
     private let repository = URL(string: "https://github.com/matthewjrallen/relay")!
 
