@@ -1,0 +1,32 @@
+name: Build Relay
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Report build environment
+        run: |
+          sw_vers
+          uname -m
+          xcodebuild -version
+      - run: scripts/test.sh
+      - name: Build and inspect the Universal ad hoc package
+        run: |
+          RELAY_REQUIRE_MODERN_ICON=1 APPLE_SIGNING_IDENTITY=- scripts/package.sh "$PWD/dist/rehearsal"
+          scripts/verify-package.sh "$PWD/dist/rehearsal"
+      - name: Verify native Sparkle channel selection
+        run: |
+          version=$(plutil -extract CFBundleShortVersionString raw Config/Info.plist)
+          ditto -x -k "dist/rehearsal/Relay-$version.zip" dist/unpacked
+          scripts/test-sparkle.sh dist/unpacked/Relay.app

@@ -1,0 +1,130 @@
+name: Release Relay
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Publish a reviewed tag, redeploy existing assets, or promote the latest pre-release
+        required: true
+        type: choice
+        options: [publish, deploy, promote]
+        default: deploy
+      tag:
+        description: Reviewed vX.Y.Z tag for publish or promote
+        type: string
+      channel:
+        description: Channel for a new publication
+        type: choice
+        options: [stable, prerelease]
+        default: stable
+      distribution:
+        description: macOS signing for a new publication
+        type: choice
+        options: [ad-hoc, developer-id]
+        default: ad-hoc
+
+permissions:
+  contents: read
+
+concurrency:
+  group: relay-production
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' && github.repository == 'matthewjrallen/relay'
+    runs-on: macos-26
+    environment: production
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MODE: ${{ inputs.mode }}
+      TAG: ${{ inputs.tag }}
+      CHANNEL: ${{ inputs.channel }}
+      DISTRIBUTION: ${{ inputs.distribution }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check out the reviewed release commit
+        if: inputs.mode == 'publish'
+        run: |
+          commit=$(scripts/verify-release-commit.sh "$TAG")
+          git checkout --detach "$commit"
+          if [[ "$TAG" == v1.0.0 && "$DISTRIBUTION" != ad-hoc ]]; then
+            echo 'Relay 1.0.0 uses ad hoc application signing.' >&2
+            exit 2
+          fi
+      - name: Verify that the appcast route preserves HTTPS
+        run: |
+          if [[ "$MODE" == deploy || ( "$MODE" == publish && "$TAG" == v1.0.0 ) ]]; then
+            python3 scripts/appcast.py preflight --allow-missing
+          else
+            python3 scripts/appcast.py preflight
+          fi
+      - name: Configure Developer ID and notarisation
+        if: inputs.mode == 'publish' && inputs.distribution == 'developer-id'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_IDENTITY: ${{ vars.APPLE_SIGNING_IDENTITY }}
+          APPLE_NOTARY_KEY: ${{ secrets.APPLE_NOTARY_KEY_P8 }}
+          APPLE_NOTARY_KEY_ID: ${{ vars.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER: ${{ vars.APPLE_NOTARY_ISSUER }}
+        run: scripts/configure-ci-signing.sh
+      - name: Build, sign, and prepare Pages
+        env:
+          RELAY_SPARKLE_PRIVATE_KEY: ${{ secrets.RELAY_SPARKLE_PRIVATE_KEY }}
+        run: |
+          : "${RELAY_SPARKLE_PRIVATE_KEY:?Configure the production Sparkle signing secret.}"
+          scripts/verify-tool.sh
+          case "$MODE" in
+            publish)
+              scripts/release.sh "$TAG" "$CHANNEL" "$DISTRIBUTION"
+              python3 scripts/appcast.py publish "$TAG" "$CHANNEL" "dist/${TAG#v}" dist/pages
+              ;;
+            deploy) python3 scripts/appcast.py site dist/pages ;;
+            promote)
+              scripts/verify-release-commit.sh "$TAG" >/dev/null
+              python3 scripts/appcast.py site dist/pages --promote "$TAG"
+              ;;
+            *) exit 2 ;;
+          esac
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist/pages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-relay-site
+          path: dist/pages
+          if-no-files-found: error
+
+  deploy:
+    needs: prepare
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: pages
+
+  verify:
+    needs: deploy
+    runs-on: macos-26
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-relay-site
+          path: dist/pages
+      - run: scripts/verify-tool.sh && python3 scripts/appcast.py verify dist/pages
