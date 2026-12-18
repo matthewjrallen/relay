@@ -16,6 +16,7 @@ final class RelayController: NSObject, NSApplicationDelegate, NSPopoverDelegate,
     private var previousApplication: NSRunningApplication?
     private var restoreFocus = false
     private var escapeMonitor: Any?
+    private weak var presentedPopoverWindow: NSWindow?
     private var statusItem: NSStatusItem?
     private var settingsWindow: NSWindow?
     private var floating: QRPanel?
@@ -118,12 +119,22 @@ final class RelayController: NSObject, NSApplicationDelegate, NSPopoverDelegate,
             previousApplication = frontmost?.processIdentifier == ProcessInfo.processInfo.processIdentifier ? nil : frontmost
             if !NSApp.isActive { NSApp.activate() }
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            alignPopoverWithMenuBar()
         }
         popover.contentViewController?.view.window?.makeKey()
     }
 
     func popoverDidShow(_ notification: Notification) {
-        popover.contentViewController?.view.window?.makeKey()
+        if let window = popover.contentViewController?.view.window {
+            presentedPopoverWindow = window
+            let center = NotificationCenter.default
+            center.addObserver(self, selector: #selector(popoverWindowGeometryDidChange(_:)),
+                               name: NSWindow.didMoveNotification, object: window)
+            center.addObserver(self, selector: #selector(popoverWindowGeometryDidChange(_:)),
+                               name: NSWindow.didResizeNotification, object: window)
+            alignPopoverWithMenuBar()
+            window.makeKey()
+        }
         escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.keyCode == 53,
                   event.window === self.popover.contentViewController?.view.window,
@@ -133,12 +144,36 @@ final class RelayController: NSObject, NSApplicationDelegate, NSPopoverDelegate,
         }
     }
 
+    @objc private func popoverWindowGeometryDidChange(_ notification: Notification) {
+        alignPopoverWithMenuBar()
+    }
+
+    private func alignPopoverWithMenuBar() {
+        guard popover.isShown,
+              let window = popover.contentViewController?.view.window,
+              let statusWindow = statusItem?.button?.window, let screen = statusWindow.screen,
+              statusWindow.frame.maxY >= screen.frame.maxY - 1 else { return }
+
+        // Keep AppKit's horizontal placement and arrow. Some menu bars leave
+        // an extra vertical gap, including when AppKit resizes the popover.
+        let menuBottom = statusWindow.frame.minY
+        let frame = window.frame
+        guard menuBottom - frame.maxY > 12 else { return }
+        window.setFrameOrigin(NSPoint(x: frame.minX, y: menuBottom - frame.height - 2))
+    }
+
     private func dismissPopover() {
         restoreFocus = true
         popover.performClose(nil)
     }
 
     func popoverDidClose(_ notification: Notification) {
+        if let window = presentedPopoverWindow {
+            let center = NotificationCenter.default
+            center.removeObserver(self, name: NSWindow.didMoveNotification, object: window)
+            center.removeObserver(self, name: NSWindow.didResizeNotification, object: window)
+        }
+        presentedPopoverWindow = nil
         if let escapeMonitor { NSEvent.removeMonitor(escapeMonitor) }
         escapeMonitor = nil
         invalidateDrop()
