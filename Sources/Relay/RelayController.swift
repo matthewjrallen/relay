@@ -168,12 +168,11 @@ final class RelayController: NSObject, NSApplicationDelegate, NSPopoverDelegate,
               let statusWindow = statusItem?.button?.window, let screen = statusWindow.screen,
               statusWindow.frame.maxY >= screen.frame.maxY - 1 else { return }
 
-        // Keep AppKit's horizontal placement and arrow. Some menu bars leave
-        // an extra vertical gap, including when AppKit resizes the popover.
-        let menuBottom = statusWindow.frame.minY
-        let frame = window.frame
-        guard menuBottom - frame.maxY > 12 else { return }
-        window.setFrameOrigin(NSPoint(x: frame.minX, y: menuBottom - frame.height - 2))
+        if let origin = PopoverPlacement.correctedOrigin(
+            for: window.frame, menuBarBottom: statusWindow.frame.minY, visibleScreenTop: screen.visibleFrame.maxY
+        ) {
+            window.setFrameOrigin(origin)
+        }
     }
 
     private func dismissPopover() {
