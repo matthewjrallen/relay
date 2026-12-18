@@ -14,8 +14,8 @@ trap cleanup EXIT
 
 verify_app() {
     local app=$1 info="$1/Contents/Info.plist" key arch
-    codesign --verify --deep --strict "$app"
-    codesign --display "$app" 2>&1 | awk '/^Signature=adhoc$/ { found=1 } END { exit !found }'
+    codesign --verify --deep --strict --all-architectures "$app"
+    codesign --display --verbose=2 "$app" 2>&1 | awk '/^Signature=adhoc$/ { found=1 } END { exit !found }'
     test -s "$app/Contents/Resources/Assets.car"
     test -s "$app/Contents/Resources/MenuIcon.pdf"
     test "$(plutil -extract RelayDistribution raw "$info")" = ad-hoc
