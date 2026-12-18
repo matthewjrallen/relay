@@ -1,8 +1,10 @@
 import importlib.util
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 spec = importlib.util.spec_from_file_location("appcast", Path("scripts/appcast.py"))
@@ -16,6 +18,28 @@ def item(tag, build, prerelease=False):
 
 
 class ReleaseTests(unittest.TestCase):
+    def test_https_appcast_route(self):
+        target = appcast.CUSTOM_SITE + "appcast.xml"
+        with patch.object(appcast.subprocess, "run") as run:
+            run.return_value.stdout = "200 " + target
+            appcast.require_https_feed_route()
+            command = run.call_args.args[0]
+            self.assertEqual(command[1], "--disable")
+            self.assertEqual(command[command.index("--proto-redir") + 1], "=https")
+            run.return_value.stdout = "404 " + target
+            with self.assertRaisesRegex(ValueError, "404"):
+                appcast.require_https_feed_route()
+            appcast.require_https_feed_route(allow_missing=True)
+            run.return_value.stdout = "500 " + target
+            with self.assertRaisesRegex(ValueError, "500"):
+                appcast.require_https_feed_route(allow_missing=True)
+            run.return_value.stdout = "200 https://example.com/appcast.xml"
+            with self.assertRaisesRegex(ValueError, "Unexpected final appcast URL"):
+                appcast.require_https_feed_route()
+            run.side_effect = subprocess.CalledProcessError(1, command)
+            with self.assertRaises(subprocess.CalledProcessError):
+                appcast.require_https_feed_route(allow_missing=True)
+
     def test_version_order(self):
         releases = [item("v1.9.0", 2), item("v1.0.0", 1), item("v1.10.0", 3, True)]
         self.assertEqual([x.tag for x in appcast.ordered(releases)], ["v1.10.0", "v1.9.0", "v1.0.0"])

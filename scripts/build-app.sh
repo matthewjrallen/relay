@@ -30,9 +30,21 @@ plutil -insert RelayDistribution -string "$distribution" "$contents/Info.plist"
 if [[ -n "${RELAY_TEST_FEED:-}" ]]; then
     [[ "$identity" == - && "$RELAY_TEST_FEED" =~ ^https://[A-Za-z0-9.-]+/[^[:space:]]*appcast\.xml$ ]]
     [[ "${RELAY_TEST_BUILD:-}" =~ ^[1-9][0-9]*$ ]]
+    case "$(printf '%s' "$RELAY_TEST_FEED" | tr '[:upper:]' '[:lower:]')" in
+        https://relay.matthewallen.me/*|https://matthewjrallen.github.io/*)
+            echo "Use an isolated HTTPS staging host." >&2
+            exit 2
+            ;;
+    esac
+    [[ "${RELAY_TEST_PUBLIC_KEY:-}" =~ ^[A-Za-z0-9+/]{43}=$ ]]
+    test "$RELAY_TEST_PUBLIC_KEY" != "$(plutil -extract SUPublicEDKey raw Config/Info.plist)"
     plutil -replace CFBundleIdentifier -string io.github.matthewjrallen.relay.upgradetest "$contents/Info.plist"
     plutil -replace CFBundleVersion -string "$RELAY_TEST_BUILD" "$contents/Info.plist"
     plutil -replace SUFeedURL -string "$RELAY_TEST_FEED" "$contents/Info.plist"
+    plutil -replace SUPublicEDKey -string "$RELAY_TEST_PUBLIC_KEY" "$contents/Info.plist"
+elif [[ -n "${RELAY_TEST_BUILD:-}${RELAY_TEST_PUBLIC_KEY:-}" ]]; then
+    echo "Set RELAY_TEST_FEED when configuring a staging build." >&2
+    exit 2
 fi
 
 build=(swift build --disable-sandbox --build-system swiftbuild -c release)
