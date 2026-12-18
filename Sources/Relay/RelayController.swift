@@ -42,9 +42,10 @@ final class RelayController: NSObject, NSApplicationDelegate, NSPopoverDelegate,
             button.image = image
             if image == nil { button.title = "Relay" }
             button.setAccessibilityLabel("Relay")
-            button.toolTip = "Relay"
+            button.toolTip = "Relay · Right-click for Settings"
             button.target = self
-            button.action = #selector(togglePopover)
+            button.action = #selector(statusButtonClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         }
         popover.behavior = .transient
         popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -58,16 +59,21 @@ final class RelayController: NSObject, NSApplicationDelegate, NSPopoverDelegate,
         updates.start()
     }
 
-    private func installMenu() {
-        let main = NSMenu()
-        let applicationItem = NSMenuItem()
+    private func makeRelayMenu() -> NSMenu {
         let application = NSMenu(title: "Relay")
         let settings = application.addItem(withTitle: "Settings…", action: #selector(showSettings), keyEquivalent: ",")
         settings.target = self
         application.addItem(.separator())
-        application.addItem(withTitle: "Quit Relay", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = application.addItem(withTitle: "Quit Relay", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quit.target = NSApp
+        return application
+    }
+
+    private func installMenu() {
+        let main = NSMenu()
+        let applicationItem = NSMenuItem()
         main.addItem(applicationItem)
-        main.setSubmenu(application, for: applicationItem)
+        main.setSubmenu(makeRelayMenu(), for: applicationItem)
 
         let editItem = NSMenuItem()
         let edit = NSMenu(title: "Edit")
@@ -97,9 +103,17 @@ final class RelayController: NSObject, NSApplicationDelegate, NSPopoverDelegate,
     }
     func applicationWillTerminate(_ notification: Notification) { shortcuts.stop() }
 
-    @objc private func togglePopover() {
-        if popover.isShown { dismissPopover() }
-        else { invoke(.open) }
+    @objc private func statusButtonClicked(_ button: NSStatusBarButton) {
+        guard accessoryPanel == nil else { return }
+        let event = NSApp.currentEvent
+        let isControlClick = event?.type == .leftMouseUp && event?.modifierFlags.contains(.control) == true
+        if event?.type == .rightMouseUp || isControlClick {
+            popover.performClose(nil)
+            let bottom = button.isFlipped ? button.bounds.maxY : button.bounds.minY
+            makeRelayMenu().popUp(positioning: nil, at: NSPoint(x: button.bounds.minX, y: bottom), in: button)
+        } else {
+            invoke(.open)
+        }
     }
 
     private func invoke(_ action: ShortcutAction) {

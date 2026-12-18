@@ -12,15 +12,6 @@ enum ShortcutAction: String, CaseIterable {
         case .decode: "Decode Clipboard Image"
         }
     }
-
-    var defaultShortcut: HotKey {
-        let key = switch self {
-        case .open: kVK_ANSI_R
-        case .generate: kVK_ANSI_G
-        case .decode: kVK_ANSI_D
-        }
-        return HotKey(keyCode: UInt32(key), modifiers: UInt32(cmdKey | controlKey | optionKey | shiftKey))
-    }
 }
 
 struct HotKey: Codable, Equatable {
@@ -106,9 +97,9 @@ final class Shortcuts {
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &handler)
 
         for action in ShortcutAction.allCases {
-            let stored = UserDefaults.standard.object(forKey: key(for: action))
-            let combo = (stored as? Data).flatMap { try? JSONDecoder().decode(HotKey.self, from: $0) }
-            if stored as? Bool != false { apply(combo ?? action.defaultShortcut, to: action, persist: false) }
+            guard let stored = UserDefaults.standard.data(forKey: key(for: action)),
+                  let shortcut = try? JSONDecoder().decode(HotKey.self, from: stored) else { continue }
+            apply(shortcut, to: action, persist: false)
         }
     }
 
@@ -191,11 +182,9 @@ final class Shortcuts {
     func restoreDefaults() {
         stopRecording()
         for action in ShortcutAction.allCases {
-            unregister(action)
+            apply(nil, to: action, persist: false)
             UserDefaults.standard.removeObject(forKey: key(for: action))
         }
-        values.removeAll()
-        for action in ShortcutAction.allCases { apply(action.defaultShortcut, to: action, persist: false) }
     }
 
     func stop() {

@@ -52,24 +52,11 @@ struct RelayView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Picker("Mode", selection: Binding(get: { model.mode }, set: { model.select($0) })) {
-                    ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                Menu {
-                    Button("Settings…") { controller.showSettings() }
-                        .keyboardShortcut(",", modifiers: .command)
-                    Button("Quit Relay") { NSApp.terminate(nil) }
-                        .keyboardShortcut("q", modifiers: .command)
-                } label: {
-                    Label("Relay menu", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
+            Picker("Mode", selection: Binding(get: { model.mode }, set: { model.select($0) })) {
+                ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0) }
             }
+            .pickerStyle(.segmented)
+            .labelsHidden()
 
             switch model.mode {
             case .quick: quick
