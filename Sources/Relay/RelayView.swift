@@ -124,8 +124,9 @@ struct RelayView: View {
 
     @ViewBuilder private func generated(_ preview: Payload?) -> some View {
         if let code = model.code {
+            let side: CGFloat = code.qr.isDense ? 310 : 232
             QRImage(code: code.qr)
-                .frame(width: code.qr.isDense ? 310 : 232)
+                .frame(width: side, height: side)
                 .frame(maxWidth: .infinity)
             if code.qr.isDense {
                 Label("Dense QR code. Enlarge it if scanning is difficult.", systemImage: "exclamationmark.triangle")

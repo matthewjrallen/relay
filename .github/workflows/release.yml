@@ -20,8 +20,8 @@ on:
       distribution:
         description: macOS signing for a new publication
         type: choice
-        options: [developer-id, ad-hoc]
-        default: developer-id
+        options: [ad-hoc, developer-id]
+        default: ad-hoc
 
 permissions:
   contents: read
@@ -53,8 +53,17 @@ jobs:
         run: |
           commit=$(scripts/verify-release-commit.sh "$TAG")
           git checkout --detach "$commit"
+          if [[ "$TAG" == v1.0.0 && "$DISTRIBUTION" != ad-hoc ]]; then
+            echo 'Relay 1.0.0 uses ad hoc application signing.' >&2
+            exit 2
+          fi
       - name: Verify that the appcast route preserves HTTPS
-        run: python3 scripts/appcast.py preflight
+        run: |
+          if [[ "$MODE" == deploy || ( "$MODE" == publish && "$TAG" == v1.0.0 ) ]]; then
+            python3 scripts/appcast.py preflight --allow-missing
+          else
+            python3 scripts/appcast.py preflight
+          fi
       - name: Configure Developer ID and notarisation
         if: inputs.mode == 'publish' && inputs.distribution == 'developer-id'
         env:

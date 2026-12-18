@@ -15,6 +15,7 @@ import zipfile
 
 REPO = "matthewjrallen/relay"
 SITE = "https://matthewjrallen.github.io/relay/"
+CUSTOM_SITE = "https://relay.matthewallen.me/"
 DOWNLOAD = f"https://github.com/{REPO}/releases/download/"
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
 ET.register_namespace("sparkle", SPARKLE)
@@ -24,6 +25,8 @@ INFO = plistlib.loads(Path("Config/Info.plist").read_bytes())
 ENTRY = "sparkle-item.xml"
 AD_HOC_NOTICE = ("This Universal build is ad hoc signed and unnotarised. "
                  "macOS Gatekeeper may block the downloaded app. Sparkle updates use signed feeds and archives.")
+CURL_HTTPS = ["curl", "--disable", "--silent", "--show-error", "--location", "--max-redirs", "5",
+              "--proto", "=https", "--proto-redir", "=https"]
 
 
 def sp(name):
@@ -51,15 +54,19 @@ def releases():
 
 
 def curl(url, file):
-    subprocess.run(["curl", "-fsSL", "--retry", "5", "--retry-all-errors", "--max-time", "120",
-                    "--proto", "=https", "--proto-redir", "=https", "-o", str(file), url], check=True)
+    subprocess.run([*CURL_HTTPS, "--fail", "--retry", "5", "--retry-all-errors", "--max-time", "120",
+                    "--output", str(file), url], check=True)
 
 
-def require_https_feed_route():
-    # A first deployment can still return 404. Every redirect must preserve HTTPS.
-    subprocess.run(["curl", "--silent", "--show-error", "--head", "--location", "--output", "/dev/null",
-                    "--max-redirs", "5", "--max-time", "30", "--proto", "=https", "--proto-redir", "=https",
-                    INFO["SUFeedURL"]], check=True)
+def require_https_feed_route(*, allow_missing=False):
+    result = subprocess.run([
+        *CURL_HTTPS, "--output", "/dev/null", "--max-time", "30",
+        "--write-out", "%{http_code} %{url_effective}", INFO["SUFeedURL"]
+    ], check=True, capture_output=True, text=True)
+    status, url = result.stdout.split(" ", 1)
+    require(url == CUSTOM_SITE + "appcast.xml", f"Unexpected final appcast URL: {url}")
+    require(status == "200" or (allow_missing and status == "404"), f"Appcast returned HTTP {status}")
+    print(f"HTTPS appcast route returned {status} at {url}")
 
 
 def verify_signature(path, signature, length):
@@ -142,6 +149,7 @@ def verify_assets(directory, tag, prerelease, *, check_flags=True):
                 "SURequireSignedFeed", "SUVerifyUpdateBeforeExtraction"):
         require(bundled[key] == INFO[key], f"Unexpected archive setting {key}")
     distribution = bundled["RelayDistribution"]
+    require(tag != "v1.0.0" or distribution == "ad-hoc", "Relay 1.0.0 must use ad hoc application signing")
     if distribution == "ad-hoc":
         require(AD_HOC_NOTICE in item.findtext("description", default=""),
                 "The signed release notes must disclose ad hoc distribution")
@@ -259,10 +267,10 @@ def create_entry(directory, tag, channel):
 
 
 def publish(args):
-    require_https_feed_route()
     tag = args.tag
     version(tag)
     history = releases()
+    require_https_feed_route(allow_missing=tag == "v1.0.0" and not any(not release["draft"] for release in history))
     require(not any(release["tag_name"] == tag for release in history),
             "Release or draft already exists. Use the deploy mode for an existing release.")
     require(all(version(release["tag_name"]) < version(tag) for release in history if not release["draft"]),
@@ -286,7 +294,8 @@ def publish(args):
 
 
 def stage_site(args):
-    require_https_feed_route()
+    # A redeployment may need to recover a missing feed after assets are already public.
+    require_https_feed_route(allow_missing=True)
     with tempfile.TemporaryDirectory() as temp:
         items = collect(releases(), Path(temp))
         if args.promote:
@@ -319,6 +328,18 @@ def verify_public(site, *, deployed):
         print(f"Verified {len(expected)} signed archive(s) and their DMGs.")
 
 
+def verify_live():
+    require_https_feed_route()
+    with tempfile.TemporaryDirectory() as temp:
+        site = Path(temp)
+        feed = site / "appcast.xml"
+        direct = site / "direct.xml"
+        curl(INFO["SUFeedURL"], feed)
+        curl(CUSTOM_SITE + "appcast.xml", direct)
+        require(feed.read_bytes() == direct.read_bytes(), "The two appcast routes serve different feeds")
+        verify_public(site, deployed=False)
+
+
 def fingerprint(element):
     return (element.tag, element.attrib, (element.text or "").strip(), tuple(map(fingerprint, element)))
 
@@ -336,7 +357,9 @@ def main():
     site = commands.add_parser("site")
     site.add_argument("site", type=Path)
     site.add_argument("--promote")
-    commands.add_parser("preflight")
+    preflight = commands.add_parser("preflight")
+    preflight.add_argument("--allow-missing", action="store_true", help="Allow a 404 before the initial Pages deployment")
+    commands.add_parser("verify-live")
     for action in ("verify", "preview"):
         commands.add_parser(action).add_argument("site", type=Path)
     args = parser.parse_args()
@@ -348,9 +371,12 @@ def main():
         elif args.command == "site":
             stage_site(args)
         elif args.command == "verify":
-            verify_public(args.site, deployed=True)
-        elif args.command == "preflight":
             require_https_feed_route()
+            verify_public(args.site, deployed=True)
+        elif args.command == "verify-live":
+            verify_live()
+        elif args.command == "preflight":
+            require_https_feed_route(allow_missing=args.allow_missing)
         else:
             render_website(args.site, [])
     except (ValueError, OSError, KeyError, ET.ParseError, zipfile.BadZipFile, subprocess.CalledProcessError) as error:
