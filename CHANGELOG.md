@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+
+- Keep the QR panel below the menu bar so the mode controls stay visible when the panel opens or resizes.
+
 ## 1.0.1
 
 - Right-click or Control-click the menu bar icon for Settings and Quit. The QR panel no longer contains a separate menu that can flash closed on its first click.
